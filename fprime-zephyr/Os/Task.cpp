@@ -19,24 +19,34 @@ namespace Os {
 namespace Zephyr {
 namespace Task {
     void zephyrEntryWrapper(
-            void *p1, //!< Pointer to `Task::TaskRoutineWrapper`
+            void *p1, //!< Pointer to the `ZephyrTaskHandle` of the task being started
             void *p2, //!< Unused
             void *p3 //!< Unused
         ) {
-        Os::Task::TaskRoutineWrapper *task = reinterpret_cast<Os::Task::TaskRoutineWrapper *>(p1);
+        ZephyrTaskHandle *handle = reinterpret_cast<ZephyrTaskHandle *>(p1);
+        FW_ASSERT(handle != nullptr);
+        FW_ASSERT(handle->m_routine != nullptr);
         // Call the task's entry point
-        task->invoke();
+        handle->m_routine(handle->m_routine_argument);
     }
+    ZephyrTask::~ZephyrTask() {
+        this->deregister(this);
+    }
+
     void ZephyrTask::onStart() {}
 
-    Os::Task::Status ZephyrTask::start(const Arguments& arguments) {
+    Os::TaskInterface::Status ZephyrTask::start(const Arguments& user_arguments) {
+        FW_ASSERT(user_arguments.m_routine != nullptr);
+        const Arguments arguments = this->prepareStart(this, user_arguments);
         size_t stack_size = static_cast<size_t>(arguments.m_stackSize);
 
         k_thread_stack_t *stack = k_thread_stack_alloc(stack_size, 0);
         FwSizeType priority = arguments.m_priority;
 
         if (stack == nullptr) {
-            return Os::Task::Status::ERROR_RESOURCES;
+            const Status status = Os::TaskInterface::Status::ERROR_RESOURCES;
+            this->completeStart(this, status, arguments);
+            return status;
         }
 
         // Zephyr priroties range from -16 to +14
@@ -45,22 +55,29 @@ namespace Task {
             priority = 14;
         }
 
-        k_tid_t tid = k_thread_create(&this->m_handle.m_task_descriptor, stack, arguments.m_stackSize, zephyrEntryWrapper, arguments.m_routine_argument, nullptr, nullptr, priority, 0, K_NO_WAIT);
+        this->m_handle.m_routine = arguments.m_routine;
+        this->m_handle.m_routine_argument = arguments.m_routine_argument;
+        k_tid_t tid = k_thread_create(&this->m_handle.m_task_descriptor, stack, arguments.m_stackSize, zephyrEntryWrapper, &this->m_handle, nullptr, nullptr, priority, 0, K_NO_WAIT);
 
 
 #ifdef CONFIG_THREAD_NAME
         k_thread_name_set(&this->m_handle.m_task_descriptor, arguments.m_name.toChar());
 #endif
         k_thread_start(tid);
-        return Os::Task::Status::OP_OK;
+        const Status status = Os::TaskInterface::Status::OP_OK;
+        this->completeStart(this, status, arguments);
+        return status;
     }
 
-    Os::Task::Status ZephyrTask::join() {
-        int status = k_thread_join(&this->m_handle.m_task_descriptor, K_MSEC(0));
-        if(status == 0){
-            return Os::Task::Status::OP_OK;
+    Os::TaskInterface::Status ZephyrTask::join() {
+        if (not this->prepareJoin(this)) {
+            return Os::TaskInterface::Status::INVALID_STATE;
         }
-        return Os::Task::Status::JOIN_ERROR;
+        int join_status = k_thread_join(&this->m_handle.m_task_descriptor, K_MSEC(0));
+        const Status status =
+            (join_status == 0) ? Os::TaskInterface::Status::OP_OK : Os::TaskInterface::Status::JOIN_ERROR;
+        this->completeJoin(this, status);
+        return status;
     }
 
     TaskHandle* ZephyrTask::getHandle() {
@@ -69,7 +86,7 @@ namespace Task {
 
     // Note: not implemented for Zephyr threads. Must be manually done using a mutex or other blocking construct as there
     // is no top-level pthreads support for suspend and resume.
-    void ZephyrTask::suspend(Os::Task::SuspensionType suspensionType) {
+    void ZephyrTask::suspend(Os::TaskInterface::SuspensionType suspensionType) {
         FW_ASSERT(0);
     }
 
@@ -78,10 +95,10 @@ namespace Task {
     }
 
 
-    Os::Task::Status ZephyrTask::_delay(const Fw::TimeInterval& interval) {
+    Os::TaskInterface::Status ZephyrTask::_delay(const Fw::TimeInterval& interval) {
         uint32_t delay_ms = interval.getSeconds() * 1000 + interval.getUSeconds() / 1000;
         k_sleep(K_MSEC(delay_ms)); // Need better error checking
-        return Os::Task::Status::OP_OK;
+        return Os::TaskInterface::Status::OP_OK;
     }
 
 

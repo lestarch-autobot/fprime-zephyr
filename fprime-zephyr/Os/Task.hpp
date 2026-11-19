@@ -19,6 +19,8 @@ namespace Task {
     //!
     struct ZephyrTaskHandle : public TaskHandle {
         k_thread m_task_descriptor;
+        TaskInterface::taskRoutine m_routine = nullptr;  //!< Routine run by the Zephyr thread entry point
+        void* m_routine_argument = nullptr;              //!< Argument passed to m_routine
     };
 
     //! Zephyr task implementation as driven by pthreads implementation
@@ -29,7 +31,12 @@ namespace Task {
         ZephyrTask() = default;
 
         //! \brief default virtual destructor
-        ~ZephyrTask() = default;
+        ~ZephyrTask() override;
+
+        // The overrides below would otherwise hide the common overloads defined on TaskInterface
+        using TaskInterface::join;
+        using TaskInterface::start;
+        using TaskInterface::suspend;
 
         //! \brief copy constructor is forbidden
         ZephyrTask(const ZephyrTask& other) = delete;
