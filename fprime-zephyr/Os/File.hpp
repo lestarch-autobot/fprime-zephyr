@@ -37,7 +37,12 @@ class ZephyrFile : public FileInterface {
 
     //! \brief destructor
     //!
-    ~ZephyrFile() override = default;
+    ~ZephyrFile() override;
+
+    // The overrides below would otherwise hide the common overloads defined on FileInterface
+    using FileInterface::open;
+    using FileInterface::read;
+    using FileInterface::write;
 
     // ------------------------------------
     // Functions overrides
@@ -171,6 +176,9 @@ class ZephyrFile : public FileInterface {
     FileHandle* getHandle() override;
 
   private:
+    //! \brief preallocate without the open-mode checks, shared by preallocate and seek
+    Status preallocateUnchecked(FwSizeType offset, FwSizeType length);
+
     //! File handle for ZephyrFile
     ZephyrFileHandle m_handle;
 };
