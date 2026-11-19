@@ -2,6 +2,7 @@
 // \title fprime-zephyr/Os/FileSystem.cpp
 // \brief Posix implementation for Os::FileSystem
 // ======================================================================
+#include <Fw/Types/Assert.hpp>
 #include "fprime-zephyr/Os/FileSystem.hpp"
 #include "Os/Posix/error.hpp" // Zephyr uses Posix error codes (but negated)
 
@@ -23,6 +24,7 @@ ZephyrFileSystem::Status remove_helper(const char* path) {
 }
 
 ZephyrFileSystem::Status ZephyrFileSystem::_removeDirectory(const char* path) {
+    FW_ASSERT(path != nullptr);
     PathType pathType;
     ZephyrFileSystem::Status status = ZephyrFileSystem::_getPathType(path, pathType);
     if (status == OP_OK && pathType != PathType::DIRECTORY) {
@@ -34,10 +36,13 @@ ZephyrFileSystem::Status ZephyrFileSystem::_removeDirectory(const char* path) {
 }
 
 ZephyrFileSystem::Status ZephyrFileSystem::_removeFile(const char* path) {
+    FW_ASSERT(path != nullptr);
     return remove_helper(path);
 }
 
 ZephyrFileSystem::Status ZephyrFileSystem::_rename(const char* originPath, const char* destPath) {
+    FW_ASSERT(originPath != nullptr);
+    FW_ASSERT(destPath != nullptr);
     Status status = OP_OK;
     int errno_status = fs_rename(originPath, destPath);
     if (errno_status != 0) {
@@ -47,12 +52,15 @@ ZephyrFileSystem::Status ZephyrFileSystem::_rename(const char* originPath, const
 }
 
 ZephyrFileSystem::Status ZephyrFileSystem::_getWorkingDirectory(char* path, FwSizeType bufferSize) {
+    FW_ASSERT(path != nullptr);
+    FW_ASSERT(bufferSize > 0);  // same contract as the other implementations
     // Working directories not supported in Zephyr
     Status status = NOT_SUPPORTED;
     return status;
 }
 
 ZephyrFileSystem::Status ZephyrFileSystem::_changeWorkingDirectory(const char* path) {
+    FW_ASSERT(path != nullptr);
     Status status = NOT_SUPPORTED;
     return status;
 }
@@ -60,6 +68,7 @@ ZephyrFileSystem::Status ZephyrFileSystem::_changeWorkingDirectory(const char* p
 ZephyrFileSystem::Status ZephyrFileSystem::_getFreeSpace(const char* path,
                                                        FwSizeType& totalBytes,
                                                        FwSizeType& freeBytes) {
+    FW_ASSERT(path != nullptr);
 
     Status stat = OP_OK;
     static_assert(std::numeric_limits<FwSizeType>::max() >= std::numeric_limits<fsblkcnt_t>::max(),
