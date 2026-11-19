@@ -47,6 +47,7 @@ ZephyrFile::ZephyrFile() {
 ZephyrFile::ZephyrFile(const ZephyrFile& other) : FileInterface(other) {
     fs_file_t_init(&this->m_handle.m_file);
     this->m_handle.m_file = other.m_handle.m_file;
+    this->m_handle.m_is_open = other.m_handle.m_is_open;
 }
 
 ZephyrFile& ZephyrFile::operator=(const ZephyrFile& other) {
@@ -55,13 +56,14 @@ ZephyrFile& ZephyrFile::operator=(const ZephyrFile& other) {
         this->ZephyrFile::close();
         FileInterface::operator=(other);
         this->m_handle.m_file = other.m_handle.m_file;
+        this->m_handle.m_is_open = other.m_handle.m_is_open;
     }
     return *this;
 }
 
 ZephyrFile::~ZephyrFile() {
     // An open file is closed on destruction. Qualified call: overrides are not reachable from a destructor
-    if (this->m_mode != OPEN_NO_MODE) {
+    if (this->ZephyrFile::isOpenImpl()) {
         this->ZephyrFile::close();
     }
 }
@@ -70,6 +72,18 @@ ZephyrFile::Status ZephyrFile::open(const char* filepath,
                                   ZephyrFile::Mode requested_mode,
                                   ZephyrFile::OverwriteType overwrite) {
     FileInterface::assertValidPath(filepath);
+    // Not dispatched virtually: the checks and the file object belong to this class
+    return this->ZephyrFile::openImpl(filepath, requested_mode, overwrite);
+}
+
+bool ZephyrFile::isOpenImpl() const {
+    return this->m_handle.m_is_open;
+}
+
+ZephyrFile::Status ZephyrFile::openImpl(const char* filepath,
+                                      ZephyrFile::Mode requested_mode,
+                                      ZephyrFile::OverwriteType overwrite) {
+    FW_ASSERT(filepath != nullptr);
     FW_ASSERT((Mode::OPEN_NO_MODE < requested_mode) && (requested_mode < Mode::MAX_OPEN_MODE));
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     FW_ASSERT((0 <= overwrite) && (overwrite < OverwriteType::MAX_OVERWRITE_TYPE));
@@ -105,6 +119,7 @@ ZephyrFile::Status ZephyrFile::open(const char* filepath,
         status = Status::OTHER_ERROR;
     }
     if (OP_OK == status) {
+        this->m_handle.m_is_open = true;
         this->markOpen(requested_mode);
     }
     return status;
@@ -112,8 +127,9 @@ ZephyrFile::Status ZephyrFile::open(const char* filepath,
 
 void ZephyrFile::close() {
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
-    if (OPEN_NO_MODE != this->m_mode) {
+    if (this->m_handle.m_is_open) {
         (void) fs_close(&this->m_handle.m_file);
+        this->m_handle.m_is_open = false;
     }
     this->markClosed();
 }
@@ -121,7 +137,7 @@ void ZephyrFile::close() {
 ZephyrFile::Status ZephyrFile::size(FwSizeType& size_result) {
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     // Check that the file is open before attempting operation
-    if (OPEN_NO_MODE == this->m_mode) {
+    if (not this->isOpen()) {
         return Status::NOT_OPENED;
     }
     FwSizeType current_position = 0;
@@ -153,7 +169,7 @@ ZephyrFile::Status ZephyrFile::size(FwSizeType& size_result) {
 ZephyrFile::Status ZephyrFile::position(FwSizeType& position_result) {
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     // Check that the file is open before attempting operation
-    if (OPEN_NO_MODE == this->m_mode) {
+    if (not this->isOpen()) {
         return Status::NOT_OPENED;
     }
     Status status = OP_OK;
@@ -171,7 +187,7 @@ ZephyrFile::Status ZephyrFile::position(FwSizeType& position_result) {
 ZephyrFile::Status ZephyrFile::preallocate(FwSizeType offset, FwSizeType length) {
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     // Check that the file is open for writing before attempting operation
-    if (OPEN_NO_MODE == this->m_mode) {
+    if (not this->isOpen()) {
         return Status::NOT_OPENED;
     } else if (OPEN_READ == this->m_mode) {
         return Status::INVALID_MODE;
@@ -208,7 +224,7 @@ ZephyrFile::Status ZephyrFile::seek(FwSignedSizeType offset, ZephyrFile::SeekTyp
     FW_ASSERT((0 <= seekType) && (seekType < SeekType::MAX_SEEK_TYPE));
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     // Check that the file is open before attempting operation
-    if (OPEN_NO_MODE == this->m_mode) {
+    if (not this->isOpen()) {
         return Status::NOT_OPENED;
     }
     Status status = OP_OK;
@@ -240,7 +256,7 @@ ZephyrFile::Status ZephyrFile::seek(FwSignedSizeType offset, ZephyrFile::SeekTyp
 ZephyrFile::Status ZephyrFile::flush() {
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     // Check that the file is open for writing before attempting operation
-    if (OPEN_NO_MODE == this->m_mode) {
+    if (not this->isOpen()) {
         return Status::NOT_OPENED;
     } else if (OPEN_READ == this->m_mode) {
         return Status::INVALID_MODE;
@@ -258,7 +274,7 @@ ZephyrFile::Status ZephyrFile::read(U8* buffer, FwSizeType& size, ZephyrFile::Wa
     FW_ASSERT(buffer != nullptr);
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     // Check that the file is open for reading before attempting operation
-    if (OPEN_NO_MODE == this->m_mode) {
+    if (not this->isOpen()) {
         size = 0;
         return Status::NOT_OPENED;
     } else if (OPEN_READ != this->m_mode) {
@@ -303,7 +319,7 @@ ZephyrFile::Status ZephyrFile::write(const U8* buffer, FwSizeType& size, ZephyrF
     FW_ASSERT(buffer != nullptr);
     FW_ASSERT((0 <= this->m_mode) && (this->m_mode < Mode::MAX_OPEN_MODE));
     // Check that the file is open for writing before attempting operation
-    if (OPEN_NO_MODE == this->m_mode) {
+    if (not this->isOpen()) {
         size = 0;
         return Status::NOT_OPENED;
     } else if (OPEN_READ == this->m_mode) {

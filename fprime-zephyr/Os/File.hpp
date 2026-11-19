@@ -15,6 +15,7 @@ namespace File {
 //!
 struct ZephyrFileHandle : public FileHandle {
     struct fs_file_t m_file;
+    bool m_is_open = false;  //!< True while m_file refers to an open file
 };
 
 //! \brief Zephyr implementation of Os::File
@@ -65,6 +66,22 @@ class ZephyrFile : public FileInterface {
     //! \return: status of the open
     //!
     Os::FileInterface::Status open(const char* path, Mode mode, OverwriteType overwrite) override;
+
+    //! \brief open a file whose path length the caller has already bounded
+    //!
+    //! Performs every check of `open` except the FileNameStringSize bound on the path.
+    //!
+    //! \param path: c-string of path to open, terminated within a bound checked by the caller
+    //! \param mode: file operation mode
+    //! \param overwrite: overwrite existing file on create
+    //! \return: status of the open
+    //!
+    Os::FileInterface::Status openImpl(const char* path, Mode mode, OverwriteType overwrite) override;
+
+    //! \brief report the open state, read from the handle
+    //! \return true if file is open, false otherwise
+    //!
+    bool isOpenImpl() const override;
 
     //! \brief close the file, if not opened then do nothing
     //!
