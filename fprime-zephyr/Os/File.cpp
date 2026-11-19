@@ -45,9 +45,11 @@ ZephyrFile::ZephyrFile() {
 }
 
 ZephyrFile::ZephyrFile(const ZephyrFile& other) : FileInterface(other) {
+    // Zephyr cannot duplicate an open file object, and two owners of one fs_file_t would each close it.
+    // A copy therefore starts closed.
     fs_file_t_init(&this->m_handle.m_file);
-    this->m_handle.m_file = other.m_handle.m_file;
-    this->m_handle.m_is_open = other.m_handle.m_is_open;
+    this->m_handle.m_is_open = false;
+    this->markClosed();
 }
 
 ZephyrFile& ZephyrFile::operator=(const ZephyrFile& other) {
@@ -55,8 +57,10 @@ ZephyrFile& ZephyrFile::operator=(const ZephyrFile& other) {
         // Any file currently held must be closed first or it is never released
         this->ZephyrFile::close();
         FileInterface::operator=(other);
-        this->m_handle.m_file = other.m_handle.m_file;
-        this->m_handle.m_is_open = other.m_handle.m_is_open;
+        // As in the copy constructor: the open file object is not shared, so this file is left closed
+        fs_file_t_init(&this->m_handle.m_file);
+        this->m_handle.m_is_open = false;
+        this->markClosed();
     }
     return *this;
 }
@@ -72,8 +76,8 @@ ZephyrFile::Status ZephyrFile::open(const char* filepath,
                                   ZephyrFile::Mode requested_mode,
                                   ZephyrFile::OverwriteType overwrite) {
     FileInterface::assertValidPath(filepath);
-    // Not dispatched virtually: the checks and the file object belong to this class
-    return this->ZephyrFile::openImpl(filepath, requested_mode, overwrite);
+    // Dispatched virtually so that a subclass overriding openImpl() sees every open
+    return this->openImpl(filepath, requested_mode, overwrite);
 }
 
 bool ZephyrFile::isOpenImpl() const {
