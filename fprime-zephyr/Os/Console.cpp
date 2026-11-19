@@ -13,6 +13,7 @@ namespace Console {
 
 
 void ZephyrConsole::writeMessage(const CHAR *message, const FwSizeType size) {
+    FW_ASSERT(message != nullptr || size == 0);
     int message_size = (size >= std::numeric_limits<int>::max()) ? std::numeric_limits<int>::max() : static_cast<int>(size);
     printk("[Os::Console] %.*s", message_size, message);
 }
