@@ -19,7 +19,22 @@ DirectoryHandle* ZephyrDirectory::getHandle() {
     return &this->m_handle;
 }
 
+ZephyrDirectory::~ZephyrDirectory() {
+    // Not dispatched virtually: the directory stream is owned by this class
+    ZephyrDirectory::close();
+}
+
+bool ZephyrDirectory::isOpenImpl() const {
+    return this->m_handle.m_is_open;
+}
+
 ZephyrDirectory::Status ZephyrDirectory::open(const char* path, OpenMode mode) {
+    FW_ASSERT(path != nullptr);
+    FW_ASSERT(mode >= 0 and mode < OpenMode::MAX_OPEN_MODE);
+    // Re-opening releases the previous directory stream
+    if (this->isOpen()) {
+        this->close();
+    }
     int errno_status = 0;
     Status status = Status::OP_OK;
 
@@ -49,6 +64,7 @@ ZephyrDirectory::Status ZephyrDirectory::open(const char* path, OpenMode mode) {
         errno_status = ::fs_opendir(&this->m_handle.m_directory_descriptor, "//");
         if (errno_status == 0) {
             // Filesystem mounted at "/" opened; done
+            this->m_handle.m_is_open = true;
             return Status::OP_OK;
         } else if (errno_status != -ENOENT) {
             // Mounted at "/" but the open failed; report the failure
@@ -60,15 +76,25 @@ ZephyrDirectory::Status ZephyrDirectory::open(const char* path, OpenMode mode) {
     if (errno_status != 0) {
         status = Os::Posix::errno_to_directory_status(-1 * errno_status);
     }
+    this->m_handle.m_is_open = (status == Status::OP_OK);
     return status;
 }
 
 ZephyrDirectory::Status ZephyrDirectory::rewind() {
+    if (not this->isOpen()) {
+        return Status::NOT_OPENED;
+    }
     return ZephyrDirectory::Status::NOT_SUPPORTED;
 }
 
 ZephyrDirectory::Status ZephyrDirectory::read(char* fileNameBuffer, FwSizeType bufSize) {
     FW_ASSERT(fileNameBuffer);
+    FW_ASSERT(bufSize > 0);
+    if (not this->isOpen()) {
+        return Status::NOT_OPENED;
+    }
+    // Guarantee null-termination regardless of the outcome
+    fileNameBuffer[bufSize - 1] = '\0';
     int errno_status = 0;
     Status status = Status::OP_OK;
 
@@ -86,7 +112,10 @@ ZephyrDirectory::Status ZephyrDirectory::read(char* fileNameBuffer, FwSizeType b
 }
 
 void ZephyrDirectory::close() {
-    (void) fs_closedir(&this->m_handle.m_directory_descriptor);
+    if (this->m_handle.m_is_open) {
+        (void) fs_closedir(&this->m_handle.m_directory_descriptor);
+        this->m_handle.m_is_open = false;
+    }
 }
 
 }  // namespace Directory

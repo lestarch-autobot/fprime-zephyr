@@ -13,6 +13,7 @@ namespace Directory {
 
 struct ZephyrDirectoryHandle : public DirectoryHandle {
     struct fs_dir_t m_directory_descriptor = {};
+    bool m_is_open = false;  //!< True while m_directory_descriptor refers to an open directory
 };
 
 //! \brief Zephyr implementation of Os::Directory
@@ -24,7 +25,14 @@ class ZephyrDirectory : public DirectoryInterface {
     ZephyrDirectory();
 
     //! \brief destructor
-    ~ZephyrDirectory() = default;
+    ~ZephyrDirectory() override;
+
+    //! \brief report the open state
+    //! \return true if the directory is open, false otherwise
+    bool isOpenImpl() const override;
+
+    // The read override below would otherwise hide the read(Fw::StringBase&) overload of DirectoryInterface
+    using DirectoryInterface::read;
 
     //! \brief return the underlying mutex handle (implementation specific)
     //! \return internal mutex handle representation
@@ -48,10 +56,6 @@ class ZephyrDirectory : public DirectoryInterface {
     //! \param mode: enum (READ, CREATE_IF_MISSING, CREATE_EXCLUSIVE). See notes above for more information
     //! \return status of the operation
     Status open(const char* path, OpenMode mode) override;
-
-    //! \brief Check if Directory is open or not
-    //! \return true if Directory is open, false otherwise
-    bool isOpen();
 
     //! \brief Rewind directory stream
     //!
