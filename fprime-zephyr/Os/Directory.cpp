@@ -88,11 +88,11 @@ ZephyrDirectory::Status ZephyrDirectory::rewind() {
 }
 
 ZephyrDirectory::Status ZephyrDirectory::read(char* fileNameBuffer, FwSizeType bufSize) {
-    FW_ASSERT(fileNameBuffer);
-    FW_ASSERT(bufSize > 0);
     if (not this->isOpen()) {
         return Status::NOT_OPENED;
     }
+    FW_ASSERT(fileNameBuffer);
+    FW_ASSERT(bufSize > 0);
     // Guarantee null-termination regardless of the outcome
     fileNameBuffer[bufSize - 1] = '\0';
     int errno_status = 0;
